@@ -41,7 +41,7 @@ Procure pelos comentários ===== para localizar cada área.
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
 
   <!-- Estilos do projeto -->
-  <link rel="stylesheet" href="css/cardapio.css?v=7">
+  <link rel="stylesheet" href="css/cardapio.css?v=20261130-pix-frete-2">
 </head>
 
 <body>
@@ -89,11 +89,13 @@ Procure pelos comentários ===== para localizar cada área.
         <!-- Faixa compacta: mantém o aviso de funcionamento sem o texto promocional. -->
         <div class="hero-content">
           <span class="eyebrow">PRII DOCES</span>
-          <div class="store-status" aria-label="Status da loja: aberto agora">
+          <div class="store-status" id="storeStatus" aria-live="polite" aria-label="Status da loja">
             <i aria-hidden="true"></i>
-            <span>Aberto agora</span>
+            <span id="storeStatusText">Verificando loja...</span>
           </div>
         </div>
+
+        <p id="storeNotice" class="store-notice" hidden></p>
 
         <!-- Selo com o logo enviado pela cliente -->
         <img
@@ -183,6 +185,7 @@ Procure pelos comentários ===== para localizar cada área.
           <span id="resultCount"></span>
         </div>
 
+        <div id="catalogMessage" class="catalog-message" role="status" aria-live="polite" hidden></div>
         <div class="products-grid" id="products">
           <!-- Os produtos são renderizados pelo js/cardapio.js -->
         </div>
@@ -291,6 +294,17 @@ Procure pelos comentários ===== para localizar cada área.
       </label>
 
 
+      <!-- Exibido quando o cliente escolhe Pix. A chave é pública para pagamento. -->
+      <div class="pix-payment-box" id="pixPaymentBox">
+        <span class="pix-payment-title">Pagamento via Pix</span>
+        <label for="pixKey">Chave Pix da PRII DOCES</label>
+        <div class="pix-payment-row">
+          <input id="pixKey" type="text" value="64624140000113" readonly aria-label="Chave Pix da PRII DOCES">
+          <button id="copyPixKey" class="pix-copy-button" type="button" aria-label="Copiar chave Pix">Copiar</button>
+        </div>
+        <small id="pixCopyFeedback" class="pix-copy-feedback" role="status" aria-live="polite">Copie a chave e cole no aplicativo do seu banco.</small>
+      </div>
+
       <div class="cash-change-box" id="cashChangeBox" hidden>
         <label>
           Troco para quanto?
@@ -313,7 +327,7 @@ Procure pelos comentários ===== para localizar cada área.
       </p>
 
       <p class="checkout-delivery-note" id="deliveryMethodNote">
-        Escolha entrega ou retirada. A taxa de entrega é R$ 3,00; a retirada não tem taxa.
+        Escolha entrega ou retirada. A taxa de entrega é R$ 2,00; a retirada não tem taxa.
       </p>
 
       <!-- Resumo financeiro atualizado conforme a forma de recebimento escolhida. -->
@@ -355,7 +369,9 @@ Procure pelos comentários ===== para localizar cada área.
 
 
   <!-- JavaScript principal -->
-  <script src="js/cardapio.js?v=7"></script>
+  <script src="js/firebase-config.js?v=8"></script>
+  <script src="js/cardapio.js?v=20261130-pix-frete-2"></script>
+  <script type="module" src="js/catalogo-firebase.js?v=8"></script>
 
 </body>
 </html>

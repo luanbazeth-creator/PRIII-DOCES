@@ -46,7 +46,7 @@
    01. DADOS DOS PRODUTOS
    ============================================================ */
 
-const products = [
+let products = [
     // ============================================================
     // SOBREMESAS
     // Para adicionar um produto, basta copiar um bloco e alterar
@@ -194,6 +194,37 @@ const products = [
 ];
 
 
+// Quando o Firebase estiver configurado, somente os documentos do Firestore
+// definem o catalogo publico. Nao usamos dados locais como backup de preco.
+products = products.map((product) => ({...product, id: String(product.id), active: true, soldOut: false}));
+const PRII_FIREBASE_ATIVO = !!(
+  window.PRII_FIREBASE_CONFIG &&
+  window.PRII_FIREBASE_CONFIG.apiKey &&
+  !window.PRII_FIREBASE_CONFIG.apiKey.startsWith("COLE_") &&
+  window.PRII_FIREBASE_CONFIG.projectId &&
+  !window.PRII_FIREBASE_CONFIG.projectId.startsWith("COLE_")
+);
+if (PRII_FIREBASE_ATIVO) products = [];
+let catalogReady = !PRII_FIREBASE_ATIVO;
+let statusReady = !PRII_FIREBASE_ATIVO;
+let storeOpen = !PRII_FIREBASE_ATIVO;
+let catalogError = "";
+let statusError = "";
+let categoryUrlApplied = false;
+
+function canOrder() {
+  return catalogReady && statusReady && storeOpen && !catalogError && !statusError;
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function safeImageUrl(value) {
+  const src = String(value ?? "").trim();
+  if (/^assets\/[\w .()\-/%À-ÿ]+$/i.test(src)) return src;
+  try {const u = new URL(src); if (["https:","http:"].includes(u.protocol)) return u.href;} catch(_){}
+  return "";
+}
+
 /* ============================================================
    02. ESTADO DA APLICAÇÃO
    ============================================================ */
@@ -204,7 +235,9 @@ let selectedCategory = "Todos";
 let customizationState = { product: null, quantity: 1 };
 
 // Taxa fixa cobrada somente quando o cliente escolhe entrega.
-const DELIVERY_FEE = 3.00;
+const DELIVERY_FEE = 2.00;
+// Chave Pix oficial informada pela loja (somente números).
+const PIX_KEY = "64624140000113";
 
 
 /* ============================================================
@@ -263,6 +296,7 @@ function getFilteredProducts() {
     .trim();
 
   return products.filter((product) => {
+    if (product.active === false) return false;
 
     const matchesCategory =
       selectedCategory === "Todos" ||
@@ -282,7 +316,81 @@ function getFilteredProducts() {
 }
 
 
+function renderCategories() {
+  const nav = document.getElementById("categories");
+  if (!nav) return;
+  const categories = ["Todos", ...new Set(products.filter(p => p.active !== false).map(p => p.category).filter(Boolean))];
+  if (!categories.includes(selectedCategory)) selectedCategory = "Todos";
+  nav.innerHTML = categories.map(category =>
+    `<button class="category-button ${category === selectedCategory ? "active" : ""}" data-category="${escapeHtml(category)}" type="button">${escapeHtml(category)}</button>`
+  ).join("");
+}
+function refreshStoreStatus() {
+  const tag = document.getElementById("storeStatus");
+  const label = document.getElementById("storeStatusText");
+  const notice = document.getElementById("storeNotice");
+  if (!tag || !label || !notice) return;
+  const unavailable = catalogError || statusError;
+  let name = !statusReady || !catalogReady ? "Carregando loja..." : unavailable ? "Indisponível" : storeOpen ? "Aberto agora" : "Fechado agora";
+  tag.classList.toggle("is-closed", !canOrder());
+  tag.setAttribute("aria-label", `Status da loja: ${name}`);
+  label.textContent = name;
+  notice.hidden = canOrder();
+  notice.textContent = unavailable
+    ? "Não foi possível atualizar a loja. Os pedidos estão temporariamente desativados."
+    : !catalogReady || !statusReady
+      ? "Verificando o cardápio e a disponibilidade da loja..."
+      : "A loja está fechada para pedidos no momento. Você ainda pode consultar os produtos.";
+}
+function reconcileCartWithProducts() {
+  let updated = false;
+  cartItemsState = cartItemsState.filter(item => {
+    const product = products.find(p => String(p.id) === String(item.productId));
+    if (!product || product.active === false || product.soldOut === true) {updated = true; return false;}
+    if (item.price !== product.price || item.name !== product.name || item.image !== product.image) updated = true;
+    item.price = product.price;
+    item.name = product.name;
+    item.image = product.image || "";
+    return true;
+  });
+  if (updated) {
+    const msg = document.getElementById("catalogMessage");
+    if (msg) {msg.hidden = false; msg.textContent = "O cardápio mudou. Confira as quantidades e os valores atualizados no carrinho.";}
+  }
+}
+// Chamadas somente pelo listener Firestore carregado no modulo separado.
+window.PRII_RECEIVE_PRODUCTS = function(items, error = "") {
+  catalogError = error;
+  catalogReady = !error;
+  products = error ? [] : items.map(p => ({
+    ...p, id: String(p.id), price: Number(p.price) || 0,
+    name: String(p.name || "Produto"), category: String(p.category || "Outros"),
+    description: String(p.description || ""), image: safeImageUrl(p.image),
+    active: p.active !== false, soldOut: p.soldOut === true,
+    order: Number(p.order) || 0
+  })).sort((a,b) => a.order-b.order || a.name.localeCompare(b.name, "pt-BR"));
+  reconcileCartWithProducts();
+  renderCategories();
+  renderProducts();
+  renderCart();
+  refreshStoreStatus();
+  applyCategoryFromUrl();
+};
+window.PRII_RECEIVE_STORE = function(open, error = "") {
+  statusError = error;
+  statusReady = !error;
+  storeOpen = !error && open === true;
+  refreshStoreStatus();
+  renderProducts();
+  renderCart();
+};
+
 function renderProducts() {
+  if (!catalogReady) {
+    elements.resultCount.textContent = "";
+    elements.products.innerHTML = `<p class="no-results">${catalogError ? "Não foi possível carregar o cardápio. Tente novamente mais tarde." : "Carregando produtos..."}</p>`;
+    return;
+  }
   const filteredProducts = getFilteredProducts();
 
   elements.resultCount.textContent =
@@ -305,91 +413,30 @@ function renderProducts() {
 
 
 function createProductCard(product) {
-
-    const customizationLabel = product.customizable
-        ? `<small class="customizable-label">♡ Monte do seu jeito</small>`
-        : "";
-
-    // Se o produto tiver foto, mostra a imagem.
-    // Se não tiver, mantém o emoji antigo.
-    const productVisual = product.image
-        ? `
-      <img
-        src="${product.image}"
-        alt="${product.showName === false ? "Sobremesa da PRII DOCES" : product.name}"
-        loading="lazy"
-      >
-    `
-        : product.emoji;
-
-    // Alguns produtos podem aparecer sem título.
-    const productName = product.showName === false
-        ? ""
-        : `<h3>${product.name}</h3>`;
-
-    const productDescription = product.description
-        ? `<p>${product.description}</p>`
-        : "";
-
-    return `
-    <article class="product-card" data-product-id="${product.id}">
-
-      <div class="product-image">
-        ${productVisual}
-      </div>
-
+  const escapedId = escapeHtml(product.id);
+  const name = escapeHtml(product.name);
+  const image = safeImageUrl(product.image);
+  const unavailable = product.soldOut === true || !canOrder();
+  const productVisual = image
+    ? `<img src="${escapeHtml(image)}" alt="${product.showName === false ? "Sobremesa PRII DOCES" : name}" loading="lazy">`
+    : `<span aria-hidden="true">🍰</span>`;
+  return `
+    <article class="product-card ${product.soldOut ? 'is-soldout' : ''}" data-product-id="${escapedId}">
+      <div class="product-image">${productVisual}${product.soldOut ? '<span class="soldout-badge">Esgotado</span>' : ''}</div>
       <div class="product-info">
-
-        <span class="product-category">
-          ${product.category}
-        </span>
-
-        ${productName}
-
-        ${productDescription}
-
-        ${customizationLabel}
-
+        <span class="product-category">${escapeHtml(product.category)}</span>
+        ${product.showName === false ? '' : `<h3>${name}</h3>`}
+        ${product.description ? `<p>${escapeHtml(product.description)}</p>` : ''}
         <div class="product-bottom">
-
-          <span class="product-price">
-            ${formatCurrency(product.price)}
-          </span>
-
-          <div class="product-add-controls" aria-label="Quantidade de ${product.name} no carrinho">
-
-            <button
-              class="decrease-product"
-              type="button"
-              data-product-action="decrease"
-              data-product-id="${product.id}"
-              data-decrease-for="${product.id}"
-              aria-label="Remover uma unidade de ${product.name}"
-              ${getProductQuantity(product.id) === 0 ? "disabled" : ""}
-            >−</button>
-
-            <span
-              class="product-cart-quantity"
-              data-quantity-for="${product.id}"
-              aria-live="polite"
-            >${getProductQuantity(product.id)}</span>
-
-            <button
-              class="add-product"
-              type="button"
-              data-product-action="increase"
-              data-product-id="${product.id}"
-              aria-label="Adicionar uma unidade de ${product.name}"
-            >+</button>
-
+          <span class="product-price">${formatCurrency(product.price)}</span>
+          <div class="product-add-controls" aria-label="Quantidade de ${name} no carrinho">
+            <button class="decrease-product" type="button" data-product-action="decrease" data-product-id="${escapedId}" data-decrease-for="${escapedId}" aria-label="Remover uma unidade de ${name}" ${getProductQuantity(product.id) === 0 ? 'disabled' : ''}>−</button>
+            <span class="product-cart-quantity" data-quantity-for="${escapedId}" aria-live="polite">${getProductQuantity(product.id)}</span>
+            <button class="add-product" type="button" data-product-action="increase" data-product-id="${escapedId}" aria-label="Adicionar uma unidade de ${name}" ${unavailable ? 'disabled' : ''}>+</button>
           </div>
-
         </div>
-
       </div>
-
-    </article>
-  `;
+    </article>`;
 }
 
 
@@ -398,8 +445,8 @@ function createProductCard(product) {
    ============================================================ */
 
 function handleProductSelection(productId) {
-  const product = products.find((item) => item.id === productId);
-  if (!product) return;
+  const product = products.find((item) => String(item.id) === String(productId));
+  if (!product || product.soldOut || product.active === false || !canOrder()) return;
   if (!product.customizable) {
     addToCart(product, 1, {});
     return;
@@ -465,20 +512,20 @@ function createCartId(productId, customization) {
 // Soma todas as versões do mesmo produto, inclusive as personalizadas.
 function getProductQuantity(productId) {
   return cartItemsState
-    .filter((item) => item.productId === productId)
+    .filter((item) => String(item.productId) === String(productId))
     .reduce((total, item) => total + item.quantity, 0);
 }
 
 // Sincroniza quantidade e botão − do cardápio com o carrinho.
 function updateProductQuantityBadges() {
   document.querySelectorAll("[data-quantity-for]").forEach((badge) => {
-    const quantity = getProductQuantity(Number(badge.dataset.quantityFor));
+    const quantity = getProductQuantity(badge.dataset.quantityFor);
     badge.textContent = quantity;
     badge.classList.toggle("has-quantity", quantity > 0);
   });
 
   document.querySelectorAll("[data-decrease-for]").forEach((button) => {
-    button.disabled = getProductQuantity(Number(button.dataset.decreaseFor)) === 0;
+    button.disabled = getProductQuantity(button.dataset.decreaseFor) === 0;
   });
 }
 
@@ -494,7 +541,7 @@ elements.products.addEventListener("click", (event) => {
   if (!button || !elements.products.contains(button) || button.disabled) return;
   event.preventDefault();
 
-  const productId = Number(button.dataset.productId);
+  const productId = button.dataset.productId;
   if (button.dataset.productAction === "decrease") {
     decreaseProductQuantity(productId);
   } else if (button.dataset.productAction === "increase") {
@@ -503,7 +550,7 @@ elements.products.addEventListener("click", (event) => {
 });
 
 function addToCart(product, quantity = 1, customization = {}) {
-
+    if (!canOrder() || product.soldOut === true || product.active === false) return;
     const cartId = createCartId(product.id, customization);
 
     const existingItem = cartItemsState.find(
@@ -569,7 +616,7 @@ function renderCart() {
   updateCheckoutSummary();
 
   elements.checkoutButton.disabled =
-    cartItemsState.length === 0;
+    cartItemsState.length === 0 || !canOrder();
 
 
   if (!cartItemsState.length) {
@@ -611,8 +658,8 @@ function createCartItem(item, index) {
     const productImage = item.image
         ? `
       <img
-        src="${item.image}"
-        alt="${item.name}"
+        src="${escapeHtml(safeImageUrl(item.image))}"
+        alt="${escapeHtml(item.name)}"
         loading="lazy"
       >
     `
@@ -630,14 +677,14 @@ function createCartItem(item, index) {
 
       <div class="cart-item-info">
 
-        <h4>${item.name}</h4>
+        <h4>${escapeHtml(item.name)}</h4>
 
         <p class="cart-item-price">
           ${formatCurrency(item.price)} cada
         </p>
 
         ${customizationLabel
-            ? `<p class="cart-customization">${customizationLabel}</p>`
+            ? `<p class="cart-customization">${escapeHtml(customizationLabel)}</p>`
             : ""
         }
 
@@ -647,7 +694,7 @@ function createCartItem(item, index) {
             type="button"
             data-cart-action="decrease"
             data-cart-index="${index}"
-            aria-label="Diminuir quantidade de ${item.name}"
+            aria-label="Diminuir quantidade de ${escapeHtml(item.name)}"
           >−</button>
 
           <strong class="cart-item-quantity" aria-live="polite">${item.quantity}</strong>
@@ -656,7 +703,8 @@ function createCartItem(item, index) {
             type="button"
             data-cart-action="increase"
             data-cart-index="${index}"
-            aria-label="Aumentar quantidade de ${item.name}"
+            ${canOrder() ? '' : 'disabled'}
+            aria-label="Aumentar quantidade de ${escapeHtml(item.name)}"
           >+</button>
 
         </div>
@@ -677,7 +725,7 @@ function createCartItem(item, index) {
 // remove o item por completo (sem permitir quantidades negativas).
 function changeQuantity(cartId, amount) {
   const index = cartItemsState.findIndex((item) => item.cartId === cartId);
-  if (index < 0 || !Number.isInteger(amount) || amount === 0) return;
+  if (index < 0 || !Number.isInteger(amount) || amount === 0 || (amount > 0 && !canOrder())) return;
 
   const nextQuantity = cartItemsState[index].quantity + amount;
   if (nextQuantity <= 0) {
@@ -720,7 +768,7 @@ function closeCart() {
 
 
 function openCheckoutModal() {
-  if (!cartItemsState.length) return;
+  if (!cartItemsState.length || !canOrder()) return;
 
   // Nenhum recebimento vem marcado, nem mesmo após fechar e abrir novamente.
   document.getElementById("deliveryMethod").value = "";
@@ -786,6 +834,7 @@ function sendOrderToWhatsApp() {
   const deliveryMethod = document.getElementById("deliveryMethod").value;
   const isDelivery = deliveryMethod === "Entrega com frete";
 
+  if (!canOrder()) { alert("A loja está fechada ou indisponível para pedidos no momento."); return; }
   if (!cartItemsState.length) return;
   if (!name) {
     alert("Preencha seu nome para continuar.");
@@ -837,6 +886,7 @@ ${deliveryDetails}
 💵 *TOTAL DO PEDIDO:* ${formatCurrency(orderTotal)}
 
 💳 *Pagamento:* ${payment}
+${payment === "Pix" ? `🔑 *Chave Pix:* ${PIX_KEY}` : ""}
 
 📍 *Endereço / observação:*
 ${locationDetails}
@@ -965,6 +1015,23 @@ document
 
 // A opção Dinheiro deve abrir o campo de troco.
 elements.payment.addEventListener("change", updatePaymentFieldsV5);
+// O Pix é a forma de pagamento inicialmente selecionada.
+updatePaymentFieldsV5();
+
+document.getElementById("copyPixKey")?.addEventListener("click", async () => {
+  const input = document.getElementById("pixKey");
+  const feedback = document.getElementById("pixCopyFeedback");
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("Clipboard indisponível");
+    await navigator.clipboard.writeText(PIX_KEY);
+    feedback.textContent = "Chave Pix copiada!";
+  } catch (_) {
+    // Em páginas sem HTTPS, permita copiar manualmente pelo campo selecionado.
+    input.focus();
+    input.select();
+    feedback.textContent = "Selecione e copie a chave Pix acima.";
+  }
+});
 elements.changeFor.addEventListener("input", updateChangePreviewV5);
 
 elements.checkoutButton.addEventListener(
@@ -1019,6 +1086,7 @@ function applyCategoryFromUrl() {
   const requestedCategory = params.get("categoria");
   if (!requestedCategory) return;
 
+  if (categoryUrlApplied) return;
   const categoryButton = Array.from(
     document.querySelectorAll(".category-button")
   ).find((button) => button.dataset.category.toLowerCase() === requestedCategory.toLowerCase());
@@ -1029,6 +1097,7 @@ function applyCategoryFromUrl() {
     button.classList.toggle("active", button === categoryButton);
   });
   selectedCategory = categoryButton.dataset.category;
+  categoryUrlApplied = true;
   renderProducts();
 
   // Aguarda a página montar os produtos antes de rolar até a área do cardápio.
@@ -1037,8 +1106,10 @@ function applyCategoryFromUrl() {
   }, 80);
 }
 
+renderCategories();
 renderProducts();
 renderCart();
+refreshStoreStatus();
 applyCategoryFromUrl();
 
 
@@ -1109,7 +1180,7 @@ function setupCarousel(){
  if(!t||!v)return;
  document.getElementById("carouselPrev").onclick=()=>{goCarousel(carouselIndex-1);startCarousel()};
  document.getElementById("carouselNext").onclick=()=>{goCarousel(carouselIndex+1);startCarousel()};
- t.onclick=e=>{const c=e.target.closest(".carousel-card");if(!c)return;const p=products.find(x=>x.id===Number(c.dataset.productId));if(!p)return;selectedCategory=p.category;elements.searchInput.value="";document.querySelectorAll(".category-button").forEach(b=>b.classList.toggle("active",b.dataset.category===p.category));renderProducts();setTimeout(()=>{const target=document.querySelector(`.product-card[data-product-id="${p.id}"]`);target?.scrollIntoView({behavior:"smooth",block:"center"});target?.classList.add("product-highlight");setTimeout(()=>target?.classList.remove("product-highlight"),1800)},80)};
+ t.onclick=e=>{const c=e.target.closest(".carousel-card");if(!c)return;const p=products.find(x=>String(x.id)===String(c.dataset.productId));if(!p)return;selectedCategory=p.category;elements.searchInput.value="";document.querySelectorAll(".category-button").forEach(b=>b.classList.toggle("active",b.dataset.category===p.category));renderProducts();setTimeout(()=>{const target=document.querySelector(`.product-card[data-product-id="${p.id}"]`);target?.scrollIntoView({behavior:"smooth",block:"center"});target?.classList.add("product-highlight");setTimeout(()=>target?.classList.remove("product-highlight"),1800)},80)};
  document.getElementById("carouselDots").onclick=e=>{const d=e.target.closest(".carousel-dot");if(d){goCarousel(Number(d.dataset.carouselIndex));startCarousel()}};
  v.onmouseenter=()=>clearInterval(carouselTimer);v.onmouseleave=startCarousel;
 t.addEventListener("keydown",e=>{const c=e.target.closest(".carousel-card");if(!c||!((e.key==="Enter")||(e.key===" ")))return;e.preventDefault();c.click()});
@@ -1145,7 +1216,7 @@ function updateCheckoutSummary() {
 
   if (note) {
     note.textContent = !hasSelection
-      ? "Escolha entrega ou retirada. A taxa de entrega é R$ 3,00; a retirada não tem taxa."
+      ? "Escolha entrega ou retirada. A taxa de entrega é R$ 2,00; a retirada não tem taxa."
       : isDelivery
         ? `Taxa fixa de entrega: ${formatCurrency(DELIVERY_FEE)}. O valor já está incluído no total abaixo.`
         : "Retirada no local sem taxa de entrega. O total abaixo inclui somente os produtos.";
@@ -1157,6 +1228,8 @@ function updateCheckoutSummary() {
 function updatePaymentFieldsV5(){
  const cash=elements.payment.value==="Dinheiro";
  elements.cashChangeBox.hidden=!cash;
+ const pixBox=document.getElementById("pixPaymentBox");
+ if(pixBox) pixBox.hidden=elements.payment.value!=="Pix";
  if(!cash)elements.changeFor.value="";
  updateChangePreviewV5();
 }

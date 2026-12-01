@@ -123,7 +123,7 @@ Os atalhos da página inicial abrem o `cardapio.html` com a categoria selecionad
 ## Atualização: taxa de entrega e fotos
 
 - A terceira foto da estação está em `assets/estacao-fondue-experiencia.jpeg`.
-- A taxa fixa de entrega está configurada em `js/cardapio.js`, na constante `DELIVERY_FEE` (R$ 3,00).
+- A taxa fixa de entrega está configurada em `js/cardapio.js`, na constante `DELIVERY_FEE` (R$ 2,00).
 - No checkout, o resumo mostra subtotal dos produtos, taxa de entrega e total final.
 - A retirada no local não cobra taxa.
 - O total enviado no pedido pelo WhatsApp usa a mesma regra do checkout.
@@ -162,29 +162,4 @@ No modal de personalização, os botões `−` e `+` permitem escolher a quantid
 - `css/artelato.css` controla o visual dessa página.
 - A foto `assets/perfil.jpg` agora aparece como fundo discreto e transparente na página inicial. Ela não bloqueia os cliques nos atalhos.
 
-
-## Atualização: primeira página profissional (20/11/2026)
-Apenas `index.html` e `css/index.css` foram alterados nesta versão. A foto `assets/perfil.jpg` fica em destaque na parte superior, com a marca `assets/logo-prii-doces.png` logo abaixo. Os botões de cardápio, estações, sobremesas, Artelato, WhatsApp e Instagram foram preservados. Esta versão é o site estático anterior à integração com Firebase/Supabase.
-
-
-## Atualização — botões originais + foto e logo (20/11/2026)
-- Primeira página retornou aos SEIS botões originais: Nosso delivery, Estações, Sobremesas, Instagram, WhatsApp e Artelato.
-- Foto `assets/perfil.jpg` no alto da página e logo `assets/logo-prii-doces.png` imediatamente abaixo.
-- Não foram alterados os outros arquivos/páginas do cardápio, estações, Artelato ou carrinho.
-- Para visualizar a versão nova depois de publicar, recarregue a página sem cache (Ctrl+Shift+R).
-
-## Ajuste da página inicial — logo abaixo dos botões (20/11/2026)
-- Ordem: foto no topo, seis botões originais, logo PRII DOCES centralizada, frase e rodapé.
-- Todo o restante do site, links, cardápio, estações e carrinho foi preservado.
-- Atualize sem cache (Ctrl+Shift+R) após publicar.
-
-## Ajuste da home — foco mobile e foto mais transparente (20/11/2026)
-- Estrutura mantida: foto em cima, seis botões originais no meio e logo embaixo dos botões.
-- Foto suavizada com transparência para não pesar visualmente.
-- Layout mantido com prioridade para celular.
-
-## Atualização de 25/11/2026
-- Nova Estação Brigadeiro de Colher em `estacoes.html`, com a foto `assets/estacao-brigadeiro-de-colher.jpeg` e botão de consulta pelo WhatsApp.
-- Imagens do Artelato atualizadas em `assets/artelato.jpeg` (atalho da página inicial) e `assets/torta-artelato.jpeg` (página do produto).
-- Os valores da estação continuam sob consulta pelo WhatsApp, como nas demais estações.
-- Layout e demais produtos preservados.
+- Chave Pix no checkout e no WhatsApp quando selecionada: `64624140000113` (editar em `js/cardapio.js` e `cardapio.html`).

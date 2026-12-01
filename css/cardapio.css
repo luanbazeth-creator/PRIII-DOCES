@@ -1560,3 +1560,41 @@ h3 {
   .product-add-controls .decrease-product { width: 34px; min-width: 34px; height: 36px; min-height: 36px; }
   .product-add-controls .product-cart-quantity { min-width: 23px; }
 }
+
+/* Firebase — status, produtos esgotados e estado de carregamento */
+.store-status.is-closed { background: #fef0ef; color: #9b4557; }
+.store-status.is-closed i { background: #d26b74; box-shadow: 0 0 0 4px #ffd9dc; }
+.store-notice { font-size: 12px; color: #8b4454; margin: 8px 0 0; max-width: 360px; }
+.store-notice[hidden], .catalog-message[hidden] { display:none; }
+.catalog-message { margin:12px 0; padding:12px 16px; border-radius:14px; background:#fff3e6; color:#754a2c; font-size:13px; }
+.product-image { position:relative; }
+.soldout-badge { position:absolute; top:12px; left:12px; padding:8px 11px; background: #753449; color:#fff; font-size:12px; font-weight:750; border-radius:10px; z-index:3; }
+.product-card.is-soldout .product-image img { filter:grayscale(.65); opacity:.72; }
+.product-add-controls button:disabled, .quantity-controls button:disabled { opacity:.38; cursor:not-allowed; }
+
+/* Pix: cartão leve e acessível dentro do checkout (desktop e celular). */
+.pix-payment-box {
+  margin: -2px 0 16px;
+  padding: 14px;
+  border: 1px solid #e9cbd4;
+  border-radius: 13px;
+  background: #fff4f7;
+}
+.pix-payment-box[hidden] { display: none !important; }
+.pix-payment-title { display: block; font-size: 14px; font-weight: 800; color: #79324c; margin-bottom: 8px; }
+.pix-payment-box label { display: block; margin: 0 0 6px; font-size: 12px; font-weight: 700; color: #583741; }
+.pix-payment-row { display: flex; gap: 9px; align-items: stretch; min-width: 0; }
+.pix-payment-row input {
+  flex: 1 1 auto; min-width: 0; height: 44px; padding: 8px 12px;
+  border: 1px solid #e4bfc8; border-radius: 9px;
+  background: white; color: #583741; font-size: 15px; letter-spacing: 0.02em;
+}
+.pix-copy-button {
+  flex: 0 0 auto; min-height: 44px; padding: 0 15px;
+  border: none; border-radius: 9px; background: #913a58;
+  color: #fff; font-weight: 800; font-size: 13px; cursor: pointer;
+  touch-action: manipulation;
+}
+.pix-copy-button:focus-visible { outline: 3px solid #b86c83; outline-offset: 2px; }
+.pix-copy-feedback { display: block; margin-top: 8px; color: #765b62; font-size: 11px; line-height: 1.45; }
+@media (max-width: 360px) { .pix-payment-box { padding: 12px; } .pix-copy-button { padding: 0 11px; } }
