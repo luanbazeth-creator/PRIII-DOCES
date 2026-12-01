@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // O UID e publico, mas apenas quem autenticar na conta correspondente
+    // podera alterar dados. NUNCA coloque senhas aqui.
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == 'COLE_UID_DA_DONA';
+    }
+
+    function validProduct() {
+      return request.resource.data.keys().hasAll([
+          'name','category','price','description','image',
+          'active','soldOut','showName','order','updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'name','category','price','description','image',
+          'active','soldOut','showName','order','updatedAt'
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.category is string
+        && request.resource.data.category.size() > 0
+        && request.resource.data.category.size() <= 60
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 400
+        && request.resource.data.image is string
+        && request.resource.data.image.size() <= 2048
+        && request.resource.data.price is number
+        && request.resource.data.price >= 0
+        && request.resource.data.price <= 100000
+        && request.resource.data.active is bool
+        && request.resource.data.soldOut is bool
+        && request.resource.data.showName is bool
+        && request.resource.data.order is number
+        && request.resource.data.updatedAt is timestamp;
+    }
+
+    match /products/{productId} {
+      // Produtos nao sao dados privados; o cardapio publico precisa le-los.
+      allow read: if true;
+      allow create, update: if isAdmin() && validProduct();
+      allow delete: if isAdmin();
+    }
+    match /settings/store {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasAll(['open','updatedAt'])
+        && request.resource.data.keys().hasOnly(['open','updatedAt'])
+        && request.resource.data.open is bool
+        && request.resource.data.updatedAt is timestamp;
+      allow delete: if false;
+    }
+    // Qualquer outro documento nao tem acesso por estas regras.
+  }
+}
